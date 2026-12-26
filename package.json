@@ -1,0 +1,20 @@
+{
+  "name": "roam-desktop",
+  "productName": "Roam",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A window on our Pi Roam server. All the work stays on the server.",
+  "main": "main.js",
+  "desktopName": "io.github.matta_kelly.Roam.desktop",
+  "scripts": {
+    "start": "electron .",
+    "package": "node scripts/package.mjs",
+    "test": "node --test 'test/*.test.mjs'"
+  },
+  "devDependencies": {
+    "@electron/fuses": "2.1.3",
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.2",
+    "playwright-core": "1.66.1"
+  }
+}

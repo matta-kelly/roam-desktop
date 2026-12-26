@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Roam
+Comment=Our agents, on the server
+Exec=roam
+Icon=io.github.matta_kelly.Roam
+Categories=Development;
+StartupWMClass=io.github.matta_kelly.Roam

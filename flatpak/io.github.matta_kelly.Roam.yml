@@ -1,0 +1,37 @@
+# The app as a flatpak. `npm run package` has already made dist/Roam-linux-x64, so nothing is downloaded or built here.
+id: io.github.matta_kelly.Roam
+runtime: org.freedesktop.Platform
+runtime-version: "26.08"
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: "26.08"
+command: roam
+separate-locales: false
+# The network, a window and the GPU. No files, no devices, no sound, and no talking to other apps.
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+modules:
+  - name: roam
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/roam && cp -a app/. /app/roam/
+      - install -Dm755 roam.sh /app/bin/roam
+      - install -Dm644 icon.png /app/share/icons/hicolor/512x512/apps/io.github.matta_kelly.Roam.png
+      - install -Dm644 io.github.matta_kelly.Roam.desktop -t /app/share/applications/
+    sources:
+      - type: dir
+        path: ../dist/Roam-linux-x64
+        dest: app
+      - type: file
+        path: icon.png
+      - type: file
+        path: io.github.matta_kelly.Roam.desktop
+      - type: script
+        dest-filename: roam.sh
+        commands:
+          # zypak runs Chromium's own sandbox through flatpak's
+          - exec zypak-wrapper /app/roam/roam "$@"

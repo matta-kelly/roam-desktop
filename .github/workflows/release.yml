@@ -1,0 +1,59 @@
+# Each change that lands on main and changes the app is a release: v1.<run>.0, with roam.flatpak and its SHA256SUMS.
+# Renovate then proposes that version where the laptop's apps are pinned.
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths: ["*.js", "package.json", "package-lock.json", "flatpak/**", "scripts/package.mjs", ".github/workflows/release.yml"]
+
+permissions:
+  contents: read
+
+concurrency: release
+
+env:
+  VERSION: 1.${{ github.run_number }}.0
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08@sha256:218bdea6fb192f190fbbe85c6012cf527e9f5765df99c3997ee0aa3732122383
+      options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: npm ci --no-fund --no-audit
+      - run: APP_VERSION=$VERSION npm run package
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
+        with:
+          manifest-path: flatpak/io.github.matta_kelly.Roam.yml
+          bundle: roam.flatpak
+          branch: stable
+          cache: false
+          upload-artifact: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle
+          path: roam.flatpak
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh run download "$GITHUB_RUN_ID" --name bundle
+      - run: sha256sum roam.flatpak > SHA256SUMS
+      - run: gh release create "v$VERSION" roam.flatpak SHA256SUMS --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes
