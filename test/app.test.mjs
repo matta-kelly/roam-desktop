@@ -19,7 +19,7 @@ const listen = (at) =>
 			seen.push(`${request.method} ${request.url}`);
 			if (request.url === "/sw.js") return response.writeHead(200, { "content-type": "text/javascript" }).end(worker);
 			const headers = { "content-type": "text/html" };
-			if (request.url.startsWith("/sign-in/")) headers["set-cookie"] = "who=me; Path=/; Max-Age=9999; HttpOnly; SameSite=Lax";
+			if (request.url.startsWith("/_pi-roam/sign-in/")) headers["set-cookie"] = "who=me; Path=/; Max-Age=9999; HttpOnly; SameSite=Lax";
 			if (request.url === "/leave") return response.writeHead(302, { location: "http://127.0.0.1:9/away" }).end();
 			const who = /who=me/.test(request.headers.cookie ?? "") ? "signed in" : "signed out";
 			response.writeHead(status, headers).end(`<body>${who}</body>`);
@@ -39,9 +39,9 @@ after(async () => {
 });
 
 test("a sign-in link opens on our server, whatever host it names", async () => {
-	window = start(home, `http://127.0.0.1:${port}`, ["http://some-other-host:8799/sign-in/once?a=1"]);
+	window = start(home, `http://127.0.0.1:${port}`, ["http://some-other-host:8799/_pi-roam/sign-in/once?a=1"]);
 	page = await window.page();
-	await until(() => seen.includes("GET /sign-in/once?a=1"), "the link's page");
+	await until(() => seen.includes("GET /_pi-roam/sign-in/once?a=1"), "the link's page");
 	assert.equal(new URL(page.url()).host, `127.0.0.1:${port}`);
 });
 
@@ -72,10 +72,28 @@ test("still signed in after the app was closed", async () => {
 	assert.equal(new URL(page.url()).pathname, "/");
 });
 
+test("it opens where it was closed, but never on a sign-in link", async () => {
+	await page.evaluate(() => { history.pushState({}, "", "/w/one?app=chat"); });
+	await nap(300);
+	await window.stop();
+	window = start(home, `http://127.0.0.1:${port}`);
+	page = await window.page();
+	await shows("signed in");
+	assert.equal(page.url(), `http://127.0.0.1:${port}/w/one?app=chat`);
+	await page.evaluate(() => { location.href = "/_pi-roam/sign-in/link/once"; });
+	await until(() => seen.includes("GET /_pi-roam/sign-in/link/once"), "the sign-in page");
+	await nap(300);
+	await window.stop();
+	window = start(home, `http://127.0.0.1:${port}`);
+	page = await window.page();
+	await shows("signed in");
+	assert.equal(new URL(page.url()).pathname, "/");
+});
+
 test("a second start hands its link to the open window and ends", async () => {
-	const second = start(home, `http://127.0.0.1:${port}`, ["http://127.0.0.1:1/sign-in/second"]);
+	const second = start(home, `http://127.0.0.1:${port}`, ["http://127.0.0.1:1/_pi-roam/sign-in/second"]);
 	await second.gone;
-	await until(() => seen.includes("GET /sign-in/second"), "the second link's page");
+	await until(() => seen.includes("GET /_pi-roam/sign-in/second"), "the second link's page");
 	assert.equal(window.child.exitCode, null);
 });
 

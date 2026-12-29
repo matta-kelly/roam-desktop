@@ -1,5 +1,6 @@
 # Each change that lands on main and changes the app is a release: v1.<run>.0, with roam.flatpak and its SHA256SUMS.
-# Renovate then proposes that version where the laptop's apps are pinned.
+# Then it goes to the flatpak remote on GitHub Pages, from where `flatpak update` takes it. The remote is not signed
+# with a key of its own: the key would be a secret of this repo, so it would prove no more than https from here does.
 name: release
 
 on:
@@ -57,3 +58,35 @@ jobs:
       - run: gh run download "$GITHUB_RUN_ID" --name bundle
       - run: sha256sum roam.flatpak > SHA256SUMS
       - run: gh release create "v$VERSION" roam.flatpak SHA256SUMS --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes
+
+  remote:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: sudo apt-get update -q && sudo apt-get install -qy flatpak ostree
+      - run: gh run download "$GITHUB_RUN_ID" --name bundle
+      # Only this version is kept: an older one is in the releases
+      - run: |
+          mkdir site
+          ostree init --repo=site/repo --mode=archive-z2
+          flatpak build-import-bundle --no-update-summary site/repo roam.flatpak
+          flatpak build-update-repo --title=Roam site/repo
+          flatpak remote-add --user --no-gpg-verify check "file://$PWD/site/repo"
+          flatpak remote-ls --user --columns=application,branch check | grep -P "^io.github.matta_kelly.Roam\tstable$"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
