@@ -1,6 +1,8 @@
 // One window on a Pi Roam server. It holds the server's address and the sign-in, and has no UI of its own but the page
 // it shows while the server cannot be reached.
 const { app, BrowserWindow, Menu, net, session, shell } = require("electron");
+const { readFileSync, writeFileSync } = require("node:fs");
+const { join } = require("node:path");
 const { offlinePage } = require("./offline.js");
 
 const RETRY_MS = 3000;
@@ -11,6 +13,9 @@ const ALLOWED = new Set(["clipboard-read", "clipboard-sanitized-write"]);
 
 const home = serverAddress(process.env.ROAM_URL || "https://roam.monk3y.xyz");
 const inRoam = (url) => URL.canParse(url) && new URL(url).origin === home.origin;
+
+/** The file that holds the last page shown, so the app opens where it was closed. */
+const lastFile = join(app.getPath("userData"), "last-page");
 
 let win;
 /** Where the window goes once the server answers. */
@@ -35,6 +40,29 @@ function signInPage(args) {
 	if (link === undefined) return undefined;
 	const { pathname, search, hash } = new URL(link);
 	return home.origin + pathname + search + hash;
+}
+
+/** Roam's own routes start with an underscore, one-time sign-in links among them. They are never kept. */
+const keepable = (url) => inRoam(url) && !new URL(url).pathname.startsWith("/_");
+
+/** The page the window goes back to: after the server was away, and at the next start. */
+function keep(url) {
+	target = keepable(url) ? url.split("#")[0] : home.href; // a sign-in link's secret is after the #
+	try {
+		writeFileSync(lastFile, target, { mode: 0o600 });
+	} catch (error) {
+		console.error(`the last page is not kept: ${error.message}`);
+	}
+}
+
+/** The page kept by the last run, or the front page when there is none or it is on another server. */
+function lastPage() {
+	try {
+		const url = readFileSync(lastFile, "utf8");
+		return keepable(url) ? url : home.href;
+	} catch {
+		return home.href;
+	}
 }
 
 /** A web link goes to the system's browser. Any other scheme (file:, a mail or app link) is dropped. */
@@ -118,8 +146,13 @@ function openWindow() {
 	page.on("did-navigate", (_event, url, status) => {
 		if (!inRoam(url)) return;
 		if (AWAY.has(status)) showOffline(`the proxy answers ${status}`);
-		else target = home.href; // a sign-in link works once, so it is never opened again
+		else keep(url); // not a sign-in link: it works once, so it is never opened again
 	});
+	// Roam changes its address with no load as the operator moves in it
+	page.on("did-navigate-in-page", (_event, url, isMainFrame) => {
+		if (isMainFrame && inRoam(url)) keep(url);
+	});
+	// not the last page: it can be what ended the process
 	page.on("render-process-gone", () => win && go(home.href));
 }
 
@@ -136,7 +169,7 @@ if (app.requestSingleInstanceLock()) {
 		// No menu: its keys (Ctrl+R, Ctrl+W, Ctrl+M) would never reach Roam and its terminals.
 		Menu.setApplicationMenu(null);
 		openWindow();
-		go(signInPage(process.argv.slice(1)) ?? home.href);
+		go(signInPage(process.argv.slice(1)) ?? lastPage());
 	});
 } else {
 	app.quit();
